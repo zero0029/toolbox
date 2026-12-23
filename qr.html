@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>QR Code 產生器 — 小工具箱</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .qr-settings {
+      margin-bottom: 16px;
+    }
+
+    .qr-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+      width: 100%;
+    }
+
+    .qr-item-card .el-card__body {
+      padding: 14px;
+    }
+
+    .qr-preview {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 200px;
+      padding: 12px;
+      background-color: #fafbfc;
+      border-radius: 6px;
+      margin-top: 12px;
+    }
+
+    .qr-preview canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .qr-preview-empty {
+      color: #909399;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="page-app">
+    <tool-header title="QR Code 產生器" :icon="icons.PictureFilled"></tool-header>
+
+    <el-card shadow="never" class="qr-settings">
+      <el-row :gutter="12">
+        <el-col :xs="24" :sm="6">
+          <el-select v-model="eccLevel" style="width: 100%" @change="renderQRCode">
+            <el-option label="L — 約 7% 容錯" value="L"></el-option>
+            <el-option label="M — 約 15% 容錯" value="M"></el-option>
+            <el-option label="Q — 約 25% 容錯" value="Q"></el-option>
+            <el-option label="H — 約 30% 容錯" value="H"></el-option>
+            <template #label>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <el-icon><component :is="icons.Warning"></component></el-icon>
+                容錯等級：{{ eccLevel }}
+              </span>
+            </template>
+          </el-select>
+        </el-col>
+        <el-col :xs="24" :sm="6">
+          <el-select v-model="sizePx" style="width: 100%" @change="renderQRCode">
+            <el-option label="240 × 240" :value="240"></el-option>
+            <el-option label="480 × 480" :value="480"></el-option>
+            <el-option label="600 × 600" :value="600"></el-option>
+            <el-option label="1024 × 1024" :value="1024"></el-option>
+            <el-option label="2048 × 2048" :value="2048"></el-option>
+            <template #label>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <el-icon><component :is="icons.Picture"></component></el-icon>
+                尺寸：{{ sizePx }} × {{ sizePx }}
+              </span>
+            </template>
+          </el-select>
+        </el-col>
+        <el-col :xs="24" :sm="6">
+          <el-select v-model="count" style="width: 100%">
+            <el-option v-for="n in 50" :key="n" :label="n + ' 張'" :value="n"></el-option>
+            <template #label>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <el-icon><component :is="icons.DocumentCopy"></component></el-icon>
+                數量：{{ count }} 張
+              </span>
+            </template>
+          </el-select>
+        </el-col>
+        <el-col :xs="24" :sm="6">
+          <el-button
+            type="primary"
+            :loading="downloading"
+            :disabled="!hasContent"
+            style="width: 100%"
+            @click="download"
+          >
+            <el-icon v-if="!downloading" style="margin-right: 6px"><component :is="icons.Download"></component></el-icon>
+            下載 PNG（{{ renderItems.length }} 張）
+          </el-button>
+        </el-col>
+      </el-row>
+    </el-card>
+
+    <div class="qr-cards">
+      <el-card v-for="(c, idx) in contents" :key="idx" shadow="hover" class="qr-item-card">
+        <el-input
+          v-model="contents[idx]"
+          placeholder="輸入文字或網址"
+          clearable
+          @input="renderQRCode"
+        >
+          <template #prepend>#{{ idx + 1 }}</template>
+        </el-input>
+        <div class="qr-preview">
+          <canvas v-show="contents[idx] && contents[idx].trim() !== ''" :data-idx="idx"></canvas>
+          <span v-show="!(contents[idx] && contents[idx].trim() !== '')" class="qr-preview-empty">未輸入內容</span>
+        </div>
+      </el-card>
+    </div>
+  </div>
+
+  <script>
+    const { ref, computed, nextTick, watch } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      const eccLevel = ref('M');
+      const sizePx = ref(240);
+      const count = ref(1);
+      const contents = ref(['']);
+      const downloading = ref(false);
+
+      // 有內容的項目（供下載）
+      const renderItems = computed(() =>
+        contents.value
+          .map((c, idx) => ({ idx, text: c.trim() }))
+          .filter(item => item.text !== '')
+      );
+
+      const hasContent = computed(() => renderItems.value.length > 0);
+
+      const renderQRCode = async () => {
+        await nextTick();
+        const canvases = document.querySelectorAll('#app canvas[data-idx]');
+
+        for (const canvas of canvases) {
+          const text = contents.value[Number(canvas.dataset.idx)]?.trim();
+          if (!text) continue;
+
+          await QRCode.toCanvas(canvas, text, {
+            width: sizePx.value,
+            margin: 2,
+            errorCorrectionLevel: eccLevel.value,
+            color: { dark: '#000000', light: '#FFFFFF' }
+          });
+
+          // qrcode 套件會寫入 inline width/height，清掉以配合 CSS 等比縮放
+          canvas.style.width = '';
+          canvas.style.height = '';
+        }
+      };
+
+      const download = async () => {
+        const list = renderItems.value;
+        if (!list.length || downloading.value) return;
+
+        downloading.value = true;
+        try {
+          const pad = String(count.value).length;
+          for (let i = 0; i < list.length; i++) {
+            const dataUrl = await QRCode.toDataURL(list[i].text, {
+              width: sizePx.value,
+              margin: 2,
+              errorCorrectionLevel: eccLevel.value
+            });
+
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = count.value === 1
+              ? 'qrcode.png'
+              : `qrcode-${String(list[i].idx + 1).padStart(pad, '0')}.png`;
+            link.click();
+
+            // 瀏覽器需要一點時間處理連續下載
+            if (i < list.length - 1) await new Promise(r => setTimeout(r, 250));
+          }
+        } finally {
+          downloading.value = false;
+        }
+      };
+
+      // 數量變化時調整輸入框數量（保留已輸入的內容）
+      watch(count, (n) => {
+        const cur = contents.value;
+        if (n > cur.length) contents.value = [...cur, ...Array(n - cur.length).fill('')];
+        else contents.value = cur.slice(0, n);
+        nextTick(renderQRCode);
+      });
+
+      // 首次渲染完成後產生 QR Code
+      nextTick(renderQRCode);
+
+      return {
+        eccLevel,
+        sizePx,
+        count,
+        contents,
+        downloading,
+        hasContent,
+        renderItems,
+        renderQRCode,
+        download,
+        icons: I
+      };
+    });
+  </script>
+</body>
+</html>

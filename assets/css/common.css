@@ -1,0 +1,73 @@
+/* 共用樣式：頁面框架 */
+* {
+  box-sizing: border-box;
+}
+
+/* 俐方體11號 (Cubic 11) — OFL-1.1 授權，來源：https://github.com/ACh-K/Cubic-11 */
+@font-face {
+  font-family: "Cubic 11";
+  src: url("../fonts/Cubic_11.woff2") format("woff2"),
+       url("../fonts/Cubic_11.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 覆寫 Element Plus 字型變數（html:root 特異性高於 EP 的 :root，不受載入順序影響） */
+html:root {
+  --el-font-family: "Cubic 11", "Helvetica Neue", Helvetica, "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+}
+
+/* Element Plus 對輸入框/按鈕有獨立字型規則，強制跟隨頁面字型 */
+.el-button,
+.el-input__inner,
+.el-textarea__inner,
+.el-input__wrapper,
+.el-select__wrapper,
+.el-select__placeholder,
+.el-input__prepend {
+  font-family: inherit;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 32px 0;
+  background-color: #f5f7fa;
+  font-family: "Cubic 11", "Helvetica Neue", Helvetica, "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+}
+
+/* 工具頁主容器 */
+.page-app {
+  width: min(1200px, calc(100vw - 32px));
+}
+
+/* 工具頁標頭：回首頁連結 + 置中標題 */
+.page-header {
+  margin-bottom: 16px;
+}
+
+.back-home {
+  display: inline-block;
+  margin-bottom: 12px;
+  text-decoration: none;
+  color: #409eff;
+  font-size: 13px;
+}
+
+.back-home:hover {
+  color: #66b1ff;
+}
+
+.page-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 600;
+  color: #303133;
+}

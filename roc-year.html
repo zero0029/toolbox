@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>民國年份轉換器 — 小工具箱</title>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .roc-converters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      width: 100%;
+    }
+
+    .roc-card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .roc-input {
+      width: 100%;
+    }
+
+    .roc-result {
+      margin-top: 14px;
+      padding: 12px;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      background-color: #f0f9eb;
+      color: #67c23a;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .roc-result-invalid {
+      background-color: #fef0f0;
+      color: #f56c6c;
+      font-size: 14px;
+      font-weight: 400;
+    }
+
+    .roc-today {
+      margin-bottom: 16px;
+    }
+
+    .roc-formula {
+      margin-top: 16px;
+      text-align: center;
+      color: #909399;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="page-app">
+    <tool-header title="民國年份轉換器" :icon="icons.Calendar"></tool-header>
+
+    <el-alert
+      class="roc-today"
+      type="success"
+      :closable="false"
+      show-icon
+      :title="'今天是西元 ' + todayText + '，民國 ' + todayRocText"
+    ></el-alert>
+
+    <div class="roc-converters">
+      <el-card shadow="hover">
+        <div class="roc-card-title">
+          <el-icon color="#409eff" :size="20"><component :is="icons.Sort"></component></el-icon>
+          民國 → 西元
+        </div>
+        <el-input-number
+          v-model="rocYear"
+          class="roc-input"
+          :min="1"
+          :controls="false"
+          placeholder="輸入民國年（例如 115）"
+        ></el-input-number>
+        <div v-if="rocResult" :class="['roc-result', rocResult.invalid ? 'roc-result-invalid' : '']">
+          {{ rocResult.text }}
+        </div>
+      </el-card>
+
+      <el-card shadow="hover">
+        <div class="roc-card-title">
+          <el-icon color="#409eff" :size="20"><component :is="icons.Sort"></component></el-icon>
+          西元 → 民國
+        </div>
+        <el-input-number
+          v-model="ceYear"
+          class="roc-input"
+          :min="1"
+          :controls="false"
+          placeholder="輸入西元年（例如 2026）"
+        ></el-input-number>
+        <div v-if="ceResult" :class="['roc-result', ceResult.invalid ? 'roc-result-invalid' : '']">
+          {{ ceResult.text }}
+        </div>
+      </el-card>
+    </div>
+
+    <p class="roc-formula">換算公式：西元年 = 民國年 + 1911（民國前年份則反向計算）</p>
+  </div>
+
+  <script>
+    const { ref, computed } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      const rocYear = ref(null);
+      const ceYear = ref(null);
+
+      const today = new Date();
+      const todayRocText =
+        (today.getFullYear() - 1911) + ' 年 ' +
+        String(today.getMonth() + 1).padStart(2, '0') + ' 月 ' +
+        String(today.getDate()).padStart(2, '0') + ' 日';
+      const todayText =
+        today.getFullYear() + ' 年 ' +
+        String(today.getMonth() + 1).padStart(2, '0') + ' 月 ' +
+        String(today.getDate()).padStart(2, '0') + ' 日';
+
+      // 民國 → 西元（民國 1 年 = 西元 1912 年）
+      const rocResult = computed(() => {
+        if (rocYear.value == null) return null;
+        if (rocYear.value < 1) {
+          return { invalid: true, text: '民國年份須為 1 以上' };
+        }
+        return { invalid: false, text: '西元 ' + (rocYear.value + 1911) + ' 年' };
+      });
+
+      // 西元 → 民國（1912 年以前顯示「民國前」）
+      const ceResult = computed(() => {
+        if (ceYear.value == null) return null;
+        if (ceYear.value < 1) {
+          return { invalid: true, text: '西元年份須為 1 以上' };
+        }
+        if (ceYear.value < 1912) {
+          return { invalid: false, text: '民國前 ' + (1912 - ceYear.value) + ' 年' };
+        }
+        return { invalid: false, text: '民國 ' + (ceYear.value - 1911) + ' 年' };
+      });
+
+      return {
+        rocYear, ceYear, rocResult, ceResult,
+        todayText, todayRocText,
+        icons: I
+      };
+    });
+  </script>
+</body>
+</html>

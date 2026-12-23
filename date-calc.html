@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>日期計算器 — 小工具箱</title>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .dc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      width: 100%;
+    }
+
+    .dc-card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .dc-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .dc-form .el-date-editor {
+      --el-date-editor-width: 100%;
+      width: 100%;
+    }
+
+    .dc-result {
+      margin-top: 14px;
+      padding: 12px;
+      min-height: 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border-radius: 6px;
+      background-color: #ecf5ff;
+      color: #409eff;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .dc-result-sub {
+      font-size: 13px;
+      font-weight: 400;
+      color: #909399;
+    }
+
+    .dc-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="page-app">
+    <tool-header title="日期計算器" :icon="icons.Timer"></tool-header>
+
+    <div class="dc-grid">
+      <el-card shadow="hover">
+        <div class="dc-card-title">
+          <el-icon color="#409eff" :size="20"><component :is="icons.Sort"></component></el-icon>
+          日期相差計算
+        </div>
+        <div class="dc-form">
+          <el-date-picker
+            v-model="date1"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="起始日期"
+            style="width: 100%"
+          ></el-date-picker>
+          <span style="color:#909399">→</span>
+          <el-date-picker
+            v-model="date2"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="結束日期"
+            style="width: 100%"
+          ></el-date-picker>
+        </div>
+        <div v-if="diffText" class="dc-result">
+          <span>相差 {{ diffText.days }} 天</span>
+          <span class="dc-result-sub">約 {{ diffText.weeks }} 週（{{ diffText.order }}）</span>
+        </div>
+      </el-card>
+
+      <el-card shadow="hover">
+        <div class="dc-card-title">
+          <el-icon color="#409eff" :size="20"><component :is="icons.MagicStick"></component></el-icon>
+          日期加減天數
+        </div>
+        <div class="dc-form">
+          <el-date-picker
+            v-model="baseDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="基準日期"
+            style="width: 100%"
+          ></el-date-picker>
+          <el-input-number
+            v-model="offset"
+            :controls="false"
+            placeholder="天數（可負數）"
+            style="width: 100%"
+          ></el-input-number>
+        </div>
+        <div class="dc-chips">
+          <el-tag
+            v-for="n in quickOffsets"
+            :key="n"
+            class="dc-chip"
+            style="cursor: pointer"
+            @click="offset = n"
+          >{{ n > 0 ? '+' + n : n }} 天</el-tag>
+        </div>
+        <div v-if="addText" class="dc-result">
+          <span>{{ addText.date }}（星期{{ addText.week }}）</span>
+          <span class="dc-result-sub">相差 {{ offset }} 天</span>
+        </div>
+      </el-card>
+    </div>
+  </div>
+
+  <script>
+    const { ref, computed } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      const pad = (n) => String(n).padStart(2, '0');
+      const toISO = (d) => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+      const parseISO = (s) => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+        return m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+      };
+      const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+      const DAY_MS = 86400000;
+
+      const today = new Date();
+      const todayISO = toISO(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())));
+
+      const date1 = ref(todayISO);
+      const date2 = ref(todayISO);
+      const baseDate = ref(todayISO);
+      const offset = ref(30);
+      const quickOffsets = [7, 30, 90, 180, 365, -7, -30];
+
+      // 兩個日期相差幾天（含換日、跨月皆以日曆天計）
+      const diffText = computed(() => {
+        const a = parseISO(date1.value);
+        const b = parseISO(date2.value);
+        if (!a || !b) return null;
+        const days = Math.round((b - a) / DAY_MS);
+        return {
+          days: String(Math.abs(days)),
+          weeks: (Math.abs(days) / 7).toFixed(1),
+          order: days >= 0 ? '結束日期在起始日期之後' : '結束日期在起始日期之前'
+        };
+      });
+
+      // 基準日期加減天數，並顯示星期幾
+      const addText = computed(() => {
+        const a = parseISO(baseDate.value);
+        if (!a || offset.value == null) return null;
+        const d = new Date(a.getTime() + offset.value * DAY_MS);
+        return { date: toISO(d), week: WEEK[d.getUTCDay()] };
+      });
+
+      return {
+        date1, date2, baseDate, offset, quickOffsets,
+        diffText, addText,
+        icons: I
+      };
+    });
+  </script>
+</body>
+</html>

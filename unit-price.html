@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>單價計算器 — 小工具箱</title>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .sp-toolbar {
+      margin-bottom: 16px;
+    }
+
+    .sp-items {
+      margin-bottom: 16px;
+    }
+
+    .sp-item-row {
+      display: grid;
+      grid-template-columns: 1fr 150px 150px auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .sp-item-row:last-of-type {
+      margin-bottom: 0;
+    }
+
+    @media (max-width: 768px) {
+      .sp-item-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .sp-item-row .el-input-number {
+      width: 100%;
+    }
+
+    .sp-result-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .sp-rank-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background-color: #f0f2f5;
+      color: #606266;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .sp-rank-1 {
+      background-color: #f7ba2a;
+      color: #fff;
+    }
+
+    .sp-rank-2 {
+      background-color: #b9b9b9;
+      color: #fff;
+    }
+
+    .sp-rank-3 {
+      background-color: #e6a23c;
+      color: #fff;
+    }
+
+    .sp-unit-price {
+      font-weight: 600;
+      color: #409eff;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="page-app">
+    <tool-header title="單價計算器" :icon="icons.ShoppingCart"></tool-header>
+
+    <el-card shadow="never" class="sp-toolbar">
+      <el-row :gutter="12">
+        <el-col :xs="24" :sm="8">
+          <el-select v-model="unit" style="width: 100%">
+            <el-option v-for="u in units" :key="u" :label="'單位：' + u" :value="u"></el-option>
+            <template #label>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <el-icon><component :is="icons.PriceTag"></component></el-icon>
+                比較單位：{{ unit }}
+              </span>
+            </template>
+          </el-select>
+        </el-col>
+        <el-col :xs="24" :sm="8">
+          <el-button type="primary" style="width: 100%" @click="addRow">
+            <el-icon style="margin-right: 6px"><component :is="icons.Plus"></component></el-icon>
+            新增商品
+          </el-button>
+        </el-col>
+        <el-col :xs="24" :sm="8">
+          <el-button type="danger" plain style="width: 100%" @click="clearAll">
+            <el-icon style="margin-right: 6px"><component :is="icons.Delete"></component></el-icon>
+            清空全部
+          </el-button>
+        </el-col>
+      </el-row>
+    </el-card>
+
+    <el-card shadow="never" class="sp-items">
+      <div v-for="(p, idx) in items" :key="p.id" class="sp-item-row">
+        <el-input v-model="p.name" placeholder="商品名稱" clearable></el-input>
+        <el-input-number
+          v-model="p.price"
+          :min="0"
+          :controls="false"
+          placeholder="價格（元）"
+        ></el-input-number>
+        <el-input-number
+          v-model="p.weight"
+          :min="0"
+          :controls="false"
+          :placeholder="'重量（' + unit + '）'"
+        ></el-input-number>
+        <el-button
+          type="danger"
+          text
+          circle
+          :disabled="items.length <= 1"
+          @click="removeRow(idx)"
+        >
+          <el-icon><component :is="icons.Delete"></component></el-icon>
+        </el-button>
+      </div>
+    </el-card>
+
+    <el-alert
+      v-if="skippedCount"
+      class="sp-hint"
+      type="info"
+      :closable="false"
+      show-icon
+      :title="'有 ' + skippedCount + ' 筆尚未填妥價格與重量，未列入排行'"
+      style="margin-bottom: 16px"
+    ></el-alert>
+
+    <el-card v-if="ranked.length" shadow="never">
+      <div class="sp-result-title">
+        <el-icon color="#409eff" :size="20"><component :is="icons.Trophy"></component></el-icon>
+        單價排行榜（由便宜到貴）
+        <el-button
+          size="small"
+          text
+          type="primary"
+          style="margin-left: auto"
+          @click="copyResult"
+        >複製排行</el-button>
+      </div>
+      <el-table :data="ranked" style="width: 100%">
+        <el-table-column label="排名" width="70" align="center">
+          <template #default="scope">
+            <span :class="['sp-rank-badge', scope.$index < 3 ? 'sp-rank-' + (scope.$index + 1) : '']">
+              {{ scope.$index + 1 }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="商品名稱" min-width="140">
+          <template #default="scope">
+            {{ scope.row.name || '未命名' }}
+            <el-tag v-if="scope.$index === 0" type="success" size="small">最划算</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="單價" min-width="130">
+          <template #default="scope">
+            <span class="sp-unit-price">{{ unitPriceText(scope.row.unitPrice) }}</span> 元 / {{ unit }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="price" label="價格（元）" min-width="100"></el-table-column>
+        <el-table-column label="重量" min-width="100">
+          <template #default="scope">{{ scope.row.weight }} {{ unit }}</template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+  </div>
+
+  <script>
+    const { ref, computed, watch } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      const units = ['公斤', '公克', '台斤', '磅', '公升', '毫升', '個'];
+      const unit = ref('公斤');
+
+      let nextId = 1;
+      const emptyRow = () => ({ id: nextId++, name: '', price: null, weight: null });
+
+      // 記住上次輸入（重新整理不遺失）
+      const STORE_KEY = 'toolbox-unit-price';
+      const loadStore = () => {
+        try {
+          const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+          if (s && Array.isArray(s.items) && s.items.length) {
+            s.items.forEach(p => { if (p.id >= nextId) nextId = p.id + 1; });
+            if (s.unit && units.includes(s.unit)) unit.value = s.unit;
+            return s.items;
+          }
+        } catch (e) { /* 忽略壞資料 */ }
+        return [emptyRow(), emptyRow()];
+      };
+
+      const items = ref(loadStore());
+
+      const save = () => {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify({ unit: unit.value, items: items.value }));
+        } catch (e) { /* 儲存失敗就略過 */ }
+      };
+
+      watch(items, save, { deep: true });
+      watch(unit, save);
+
+      const addRow = () => items.value.push(emptyRow());
+
+      const removeRow = (idx) => {
+        if (items.value.length <= 1) return;
+        items.value.splice(idx, 1);
+      };
+
+      const clearAll = () => {
+        ElementPlus.ElMessageBox.confirm('確定要清空所有商品嗎？', '清空全部', {
+          confirmButtonText: '清空',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }).then(() => {
+          items.value = [emptyRow()];
+        }).catch(() => {});
+      };
+
+      // 有填一部分但價格/重量沒補齊的列數（提醒使用者有商品沒列入排行）
+      const skippedCount = computed(() =>
+        items.value.filter(p =>
+          !!(p.name || p.price != null || p.weight != null) && !(p.price > 0 && p.weight > 0)
+        ).length
+      );
+
+      const copyResult = async () => {
+        const lines = ranked.value.map((p, i) =>
+          (i + 1) + '. ' + (p.name || '未命名') + ' — ' + unitPriceText(p.unitPrice) + ' 元/' + unit.value
+        );
+        await navigator.clipboard.writeText(lines.join('\n'));
+        ElementPlus.ElMessage.success('已複製排行榜');
+      };
+
+      // 單價 = 價格 ÷ 重量，價格與重量都填妥才納入排行
+      const ranked = computed(() =>
+        items.value
+          .filter(p => p.price > 0 && p.weight > 0)
+          .map(p => ({ ...p, unitPrice: p.price / p.weight }))
+          .sort((a, b) => a.unitPrice - b.unitPrice)
+      );
+
+      // 單價顯示：大數取 1 位小數、小數取到 4 位並去掉尾端零
+      const unitPriceText = (v) => {
+        if (v >= 100) return String(Number(v.toFixed(1)));
+        return String(Number(v.toFixed(4)));
+      };
+
+      return { units, unit, items, ranked, skippedCount, copyResult, addRow, removeRow, clearAll, unitPriceText, icons: I };
+    });
+  </script>
+</body>
+</html>

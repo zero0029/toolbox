@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>JSON 格式化 — 小工具箱</title>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .json-alert {
+      margin-bottom: 12px;
+    }
+
+    .json-alert .el-alert__description {
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .json-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .json-stat {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      color: #909399;
+      font-size: 13px;
+      gap: 12px;
+      padding-right: 4px;
+    }
+
+    .json-editor-wrap {
+      display: flex;
+      border: 1px solid #dcdfe6;
+      border-radius: 4px;
+      background-color: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .json-editor-wrap:focus-within {
+      border-color: #409eff;
+    }
+
+    .json-gutter {
+      flex: none;
+      min-width: 48px;
+      padding: 8px 8px 8px 0;
+      background-color: #fafbfc;
+      border-right: 1px solid #ebeef5;
+      color: #a8abb2;
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 13px;
+      line-height: 20.8px;
+      text-align: right;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .json-gutter-line {
+      height: 20.8px;
+    }
+
+    .json-textarea {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      outline: none;
+      resize: vertical;
+      background-color: transparent;
+      font-family: Consolas, Monaco, "Courier New", monospace;
+      font-size: 13px;
+      line-height: 20.8px;
+      min-height: 320px;
+      max-height: 70vh;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="page-app">
+    <tool-header title="JSON 格式化" :icon="icons.Document"></tool-header>
+
+    <el-alert
+      v-if="errorMsg"
+      class="json-alert"
+      type="error"
+      :description="errorMsg"
+      :title="'JSON 解析失敗（' + errorPos + '）'"
+      show-icon
+      :closable="false"
+    ></el-alert>
+    <el-alert
+      v-else-if="lastAction"
+      class="json-alert"
+      type="success"
+      :title="lastAction"
+      show-icon
+      :closable="false"
+    ></el-alert>
+
+    <el-card shadow="never">
+      <div class="json-toolbar">
+        <el-button type="primary" @click="format">
+          <el-icon style="margin-right: 6px"><component :is="icons.MagicStick"></component></el-icon>
+          格式化
+        </el-button>
+        <el-select v-model="indent" style="width: 120px">
+          <el-option label="2 空格" value="  "></el-option>
+          <el-option label="4 空格" value="    "></el-option>
+          <el-option label="Tab" :value="'\t'"></el-option>
+        </el-select>
+        <el-button type="warning" plain @click="minify">
+          <el-icon style="margin-right: 6px"><component :is="icons.Fold"></component></el-icon>
+          壓縮
+        </el-button>
+        <el-button type="info" plain @click="validate">
+          <el-icon style="margin-right: 6px"><component :is="icons.CircleCheck"></component></el-icon>
+          驗證
+        </el-button>
+        <el-button plain :disabled="!input" @click="copy">
+          <el-icon style="margin-right: 6px"><component :is="icons.CopyDocument"></component></el-icon>
+          複製
+        </el-button>
+        <el-button plain :disabled="!input" @click="download">
+          <el-icon style="margin-right: 6px"><component :is="icons.Download"></component></el-icon>
+          下載 .json
+        </el-button>
+        <el-button type="danger" plain :disabled="!input" @click="clear">
+          <el-icon style="margin-right: 6px"><component :is="icons.Delete"></component></el-icon>
+          清空
+        </el-button>
+        <span class="json-stat">
+          <span>字數：{{ charCount }}</span>
+          <span>行數：{{ lineCount }}</span>
+          <template v-if="rootType">
+            <el-tag size="small" type="success">{{ rootTypeLabel }}</el-tag>
+            <span v-if="nodeCount !== null">節點數：{{ nodeCount.toLocaleString() }}</span>
+          </template>
+        </span>
+      </div>
+
+      <div class="json-editor-wrap">
+        <div ref="gutterEl" class="json-gutter" aria-hidden="true">
+          <div v-for="n in lineCount" :key="n" class="json-gutter-line">{{ n }}</div>
+        </div>
+        <textarea
+          ref="taEl"
+          v-model="input"
+          class="json-textarea"
+          placeholder="貼上或輸入 JSON…"
+          spellcheck="false"
+          wrap="off"
+          @scroll="syncScroll"
+          @keydown.tab.prevent="insertTab"
+        ></textarea>
+      </div>
+    </el-card>
+  </div>
+
+  <script>
+    const { ref, computed, nextTick } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      const input = ref('');
+      const indent = ref('  ');
+      const errorMsg = ref('');
+      const errorPos = ref('');
+      const lastAction = ref('');
+
+      const charCount = computed(() => input.value.length);
+      const lineCount = computed(() => (input.value ? input.value.split('\n').length : 0));
+
+      let parsed = null;
+      const nodeCount = ref(null);
+      const rootType = ref('');
+      const gutterEl = ref(null);
+      const taEl = ref(null);
+
+      // 讓行號欄跟著編輯區垂直捲動
+      const syncScroll = () => {
+        if (gutterEl.value && taEl.value) gutterEl.value.scrollTop = taEl.value.scrollTop;
+      };
+
+      // Tab 鍵插入兩個空格（wrap="off" 時原生的 tab 行為無法輸入縮排）
+      const insertTab = (e) => {
+        const ta = e.target;
+        const { selectionStart: s, selectionEnd: end, value } = ta;
+        input.value = value.slice(0, s) + '  ' + value.slice(end);
+        nextTick(() => { ta.selectionStart = ta.selectionEnd = s + 2; });
+      };
+      const rootTypeLabel = computed(() => {
+        const map = { object: 'Object', array: 'Array', string: 'String', number: 'Number', boolean: 'Boolean', null: 'Null' };
+        return map[rootType.value] || rootType.value;
+      });
+
+      const clearMsg = () => {
+        errorMsg.value = '';
+        errorPos.value = '';
+        lastAction.value = '';
+      };
+
+      // 解析 JSON，成功回傳 true 並更新 parsed；失敗回傳 false 並設定錯誤訊息
+      const parse = () => {
+        clearMsg();
+        parsed = null;
+        nodeCount.value = null;
+        rootType.value = '';
+        if (!input.value.trim()) return false;
+        try {
+          parsed = JSON.parse(input.value);
+          countNodes(parsed);
+          rootType.value = parsed === null ? 'null' : (Array.isArray(parsed) ? 'array' : typeof parsed);
+          return true;
+        } catch (e) {
+          parsed = null;
+          nodeCount.value = null;
+          rootType.value = '';
+          const m = e.message.match(/position (\d+)/);
+          if (m) {
+            const pos = Number(m[1]);
+            const before = input.value.slice(0, pos);
+            const line = before.split('\n').length;
+            const col = pos - before.lastIndexOf('\n');
+            errorPos.value = '第 ' + line + ' 行，第 ' + col + ' 個字元';
+          } else {
+            errorPos.value = '未知位置';
+          }
+          errorMsg.value = e.message;
+          return false;
+        }
+      };
+
+      // 計算節點數（物件鍵 + 陣列元素 + 純值）
+      const countNodes = (v) => {
+        let n = 0;
+        const walk = (x) => {
+          n++;
+          if (Array.isArray(x)) x.forEach(walk);
+          else if (x && typeof x === 'object') Object.values(x).forEach(walk);
+        };
+        walk(v);
+        nodeCount.value = n;
+      };
+
+      const format = () => {
+        if (!parse()) return;
+        input.value = JSON.stringify(parsed, null, indent.value);
+        lastAction.value = '已格式化';
+        nextTick(syncScroll);
+      };
+
+      const minify = () => {
+        if (!parse()) return;
+        input.value = JSON.stringify(parsed);
+        lastAction.value = '已壓縮';
+        nextTick(syncScroll);
+      };
+
+      const validate = () => {
+        if (!parse()) return;
+        lastAction.value = 'JSON 格式正確 ✓';
+      };
+
+      const copy = async () => {
+        if (!input.value) return;
+        await navigator.clipboard.writeText(input.value);
+        ElementPlus.ElMessage.success('已複製到剪貼簿');
+      };
+
+      const download = () => {
+        if (!input.value) return;
+        const blob = new Blob([input.value], { type: 'application/json; charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'data.json';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      };
+
+      const clear = () => {
+        input.value = '';
+        parsed = null;
+        nodeCount.value = null;
+        rootType.value = '';
+        clearMsg();
+        nextTick(syncScroll);
+      };
+
+      return {
+        input, indent, errorMsg, errorPos, lastAction,
+        charCount, lineCount, rootType, rootTypeLabel, nodeCount,
+        gutterEl, taEl, syncScroll, insertTab,
+        format, minify, validate, copy, download, clear,
+        icons: I
+      };
+    });
+  </script>
+</body>
+</html>

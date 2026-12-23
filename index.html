@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#409eff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="小工具箱" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <title>小工具箱</title>
+  <link rel="stylesheet" href="./assets/css/common.css" />
+  <script src="./assets/js/vendor.js"></script>
+  <script src="./assets/js/common.js"></script>
+  <style>
+    .home-app {
+      width: min(1000px, calc(100vw - 32px));
+    }
+
+    .home-title {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 28px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .home-sub {
+      margin: 8px 0 32px;
+      text-align: center;
+      color: #909399;
+      font-size: 14px;
+    }
+
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .tool-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      text-align: center;
+    }
+
+    .tool-card-disabled {
+      opacity: 0.55;
+    }
+
+    .tool-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+
+    .tool-desc {
+      font-size: 13px;
+      color: #909399;
+      min-height: 36px;
+    }
+
+    .home-footer {
+      margin-top: 32px;
+      text-align: center;
+      color: #c0c4cc;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="home-app">
+    <div class="home-title">
+      <el-icon color="#409eff" :size="30"><component :is="icons.Suitcase"></component></el-icon>
+      <span>UNAの小小工具箱</span>
+    </div>
+    <p class="home-sub">更多工具持續開發中</p>
+
+    <div class="tools-grid">
+      <el-card
+        v-for="t in tools"
+        :key="t.name"
+        shadow="hover"
+        :class="{ 'tool-card-disabled': !t.ready }"
+      >
+        <div class="tool-card">
+          <el-icon :size="34" :color="t.ready ? '#409eff' : '#c0c4cc'">
+            <component :is="t.icon"></component>
+          </el-icon>
+          <div class="tool-name">{{ t.name }}</div>
+          <div class="tool-desc">{{ t.desc }}</div>
+          <el-button v-if="t.ready" type="primary" plain @click="go(t.href)">開啟工具</el-button>
+          <el-tag v-else type="info">開發中</el-tag>
+        </div>
+      </el-card>
+    </div>
+
+    <p class="home-footer">更多工具，敬請期待</p>
+  </div>
+
+  <script>
+    const { ref } = Vue;
+    const I = Toolbox.icons;
+
+    Toolbox.mount(() => {
+      // 工具清單：新增工具時在這裡加一筆，並把 ready 改為 true、填入 href
+      const tools = ref([
+        { name: 'QR Code 產生器', desc: '輸入內容即時產生，支援批次與多尺寸下載', icon: I.Grid, href: './qr.html', ready: true },
+        { name: 'JSON 格式化', desc: 'JSON 排版、壓縮與驗證', icon: I.Document, href: './json.html', ready: true },
+        { name: '單價計算器', desc: '輸入商品名稱、價格與重量，自動排出最便宜順序', icon: I.ShoppingCart, href: './unit-price.html', ready: true },
+        { name: '民國年份轉換器', desc: '民國年與西元年雙向快速換算', icon: I.Calendar, href: './roc-year.html', ready: true },
+        { name: '日期計算器', desc: '計算兩日期相差天數、日期加減天數', icon: I.Timer, href: './date-calc.html', ready: true }
+      ]);
+
+      const go = (href) => { location.href = href; };
+
+      return { tools, go, icons: I };
+    });
+  </script>
+</body>
+</html>
