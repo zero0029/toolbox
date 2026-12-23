@@ -15,7 +15,8 @@ const PRECACHE = [
   './assets/js/common.js',
   './assets/fonts/Cubic_11.woff2',
   './assets/fonts/Cubic_11.woff',
-  './manifest.webmanifest'
+  './manifest.webmanifest',
+  './favicon.ico'
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,6 +36,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
+  // 略過非 http(s) 請求（如瀏覽器擴充套件的 chrome-extension://），Cache API 不支援
+  if (!/^https?:$/.test(new URL(request.url).protocol)) return;
 
   // 快取優先：有就用快取，沒有就抓網路並回填快取
   event.respondWith(
